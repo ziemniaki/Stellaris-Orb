@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stellaris Orb - Generative Music</title>
+    <style>
+        :root {
+            --bg-color: #0d0d1a;
+            --primary-color: #e0e0ff;
+            --accent-color: #4d4dff;
+            --highlight-color: #ffffff;
+            --glow-color: rgba(77, 77, 255, 0.7);
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            color: var(--primary-color);
+            font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+        }
+        
+        #app-container.loaded {
+            opacity: 1;
+        }
+
+        #canvas-container {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            touch-action: none;
+        }
+
+        #controls {
+            padding: 15px;
+            background-color: rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            width: 100%;
+            box-sizing: border-box;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            z-index: 10;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-group label {
+            font-size: 0.8em;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            opacity: 0.7;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 3px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 5px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            border: 2px solid var(--bg-color);
+            box-shadow: 0 0 5px var(--glow-color);
+            transition: background-color 0.2s;
+        }
+        
+        input[type="range"]::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            border: 2px solid var(--bg-color);
+            box-shadow: 0 0 5px var(--glow-color);
+            transition: background-color 0.2s;
+        }
+
+        #start-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            cursor: pointer;
+            transition: opacity 0.5s ease-out;
+        }
+
+        #start-screen h1 {
+            font-size: 2.5em;
+            font-weight: 300;
+            letter-spacing: 2px;
+            margin: 0;
+            color: var(--highlight-color);
+        }
+        
+        #start-screen p {
+            font-size: 1.1em;
+            margin-top: 10px;
+            color: var(--primary-color);
+            opacity: 0.8;
+        }
+
+        .scale-selector {
+            display: flex;
+            flex-direction: column;
+        }
+
+        select {
+            background-color: transparent;
+            color: var(--primary-color);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 8px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            cursor: pointer;
+        }
+
+        select option {
+            background-color: var(--bg-color);
+            color: var(--primary-color);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1>Stellaris Orb</h1>
+        <p>Click or Tap to Begin</p>
+    </div>
+
+    <div id="app-container">
+        <div id="canvas-container">
+            <canvas id="visualizerCanvas"></canvas>
+            <canvas id="interactiveCanvas"></canvas>
+        </div>
+        <div id="controls">
+            <div class="control-group">
+                <label for="tempo">Tempo</label>
+                <input type="range" id="tempo" min="40" max="180" value="100">
+            </div>
+            <div class="control-group scale-selector">
+                <label for="scale">Scale</label>
+                <select id="scale">
+                    <option value="minor_pentatonic">Minor Pentatonic</option>
+                    <option value="major_pentatonic">Major Pentatonic</option>
+                    <option value="chromatic">Chromatic</option>
+                    <option value="major">Major</option>
+                    <option value="minor_harmonic">Harmonic Minor</option>
+                    <option value="dorian">Dorian</option>
+                </select>
+            </div>
+             <div class="control-group scale-selector">
+                <label for="waveform">Waveform</label>
+                <select id="waveform">
+                    <option value="sine">Sine</option>
+                    <option value="triangle" selected>Triangle</option>
+                    <option value="sawtooth">Sawtooth</option>
+                    <option value="square">Square</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="pad-volume">Pad Volume</label>
+                <input type="range" id="pad-volume" min="0" max="0.2" value="0.05" step="0.001">
+            </div>
+            <div class="control-group">
+                <label for="delay">Delay</label>
+                <input type="range" id="delay" min="0" max="0.7" value="0.3" step="0.01">
+            </div>
+            <div class="control-group">
+                <label for="reverb">Reverb</label>
+                <input type="range" id="reverb" min="0" max="1" value="0.5" step="0.01">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.addEventListener('load', () => {
+            const startScreen = document.getElementById('start-screen');
+            const appContainer = document.getElementById('app-container');
+            
+            const interactiveCanvas = document.getElementById('interactiveCanvas');
+            const visualizerCanvas = document.getElementById('visualizerCanvas');
+            const iCtx = interactiveCanvas.getContext('2d');
+            const vCtx = visualizerCanvas.getContext('2d');
+
+            const tempoSlider = document.getElementById('tempo');
+            const scaleSelect = document.getElementById('scale');
+            const waveformSelect = document.getElementById('waveform');
+            const padVolumeSlider = document.getElementById('pad-volume');
+            const delaySlider = document.getElementById('delay');
+            const reverbSlider = document.getElementById('reverb');
+
+            let audioCtx;
+            let mainGain, padGain, delay, feedback, reverb, analyser;
+            let padOscillator;
+            let isPlaying = false;
+            let currentStep = 0;
+            let nextNoteTime = 0.0;
+            const scheduleAheadTime = 0.1; // seconds
+            let schedulerTimerID;
+
+            const numSteps = 16;
+            let sequence = Array(numSteps).fill(false);
+            // Pre-populate with a simple pattern
+            sequence[0] = true; sequence[4] = true; sequence[7] = true; sequence[11] = true; sequence[14] = true;
+
+            const scales = {
+                minor_pentatonic: [0, 3, 5, 7, 10],
+                major_pentatonic: [0, 2, 4, 7, 9],
+                chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                major: [0, 2, 4, 5, 7, 9, 11],
+                minor_harmonic: [0, 2, 3, 5, 7, 8, 11],
+                dorian: [0, 2, 3, 5, 7, 9, 10],
+            };
+            let currentScale = scales[scaleSelect.value];
+            let baseOctave = 3;
+
+            // --- Orb visualization state ---
+            let orbRadius;
+            let nodeRadius;
+            let nodes = [];
+            let isDragging = false;
+            let lastToggledNode = -1;
+
+            // --- AUDIO SETUP ---
+            function setupAudio() {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                mainGain = audioCtx.createGain();
+                mainGain.gain.value = 0.7;
+                
+                // --- Effects Chain ---
+                delay = audioCtx.createDelay(1.0);
+                feedback = audioCtx.createGain();
+                reverb = audioCtx.createConvolver();
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 2048;
+
+                // Create a simple reverb impulse response
+                const impulseLength = 2 * audioCtx.sampleRate;
+                const impulse = audioCtx.createBuffer(2, impulseLength, audioCtx.sampleRate);
+                const impulseL = impulse.getChannelData(0);
+                const impulseR = impulse.getChannelData(1);
+                for (let i = 0; i < impulseLength; i++) {
+                    const n = impulseLength - i;
+                    impulseL[i] = (Math.random() * 2 - 1) * Math.pow(n / impulseLength, 2.5);
+                    impulseR[i] = (Math.random() * 2 - 1) * Math.pow(n / impulseLength, 2.5);
+                }
+                reverb.buffer = impulse;
+
+                // Routing
+                mainGain.connect(delay);
+                delay.connect(feedback);
+                feedback.connect(delay); // Feedback loop
+                
+                const reverbWet = audioCtx.createGain();
+                mainGain.connect(reverb);
+                reverb.connect(reverbWet);
+
+                const mainDry = audioCtx.createGain();
+                mainGain.connect(mainDry);
+                
+                const masterOut = audioCtx.createGain();
+                mainDry.connect(masterOut);
+                delay.connect(masterOut);
+                reverbWet.connect(masterOut);
+                
+                masterOut.connect(analyser);
+                analyser.connect(audioCtx.destination);
+                
+                // Set initial values from sliders
+                delay.delayTime.value = parseFloat(delaySlider.value) * (60 / parseFloat(tempoSlider.value));
+                feedback.gain.value = parseFloat(delaySlider.value);
+                reverbWet.gain.value = parseFloat(reverbSlider.value);
+                mainDry.gain.value = 1.0 - parseFloat(reverbSlider.value);
+
+                delaySlider.addEventListener('input', e => {
+                   const tempo = parseFloat(tempoSlider.value);
+                   // make delay time sync with tempo
+                   delay.delayTime.linearRampToValueAtTime(parseFloat(e.target.value) * (60/tempo) * 0.5, audioCtx.currentTime + 0.05);
+                   feedback.gain.linearRampToValueAtTime(parseFloat(e.target.value), audioCtx.currentTime + 0.05);
+                });
+                reverbSlider.addEventListener('input', e => {
+                    reverbWet.gain.linearRampToValueAtTime(parseFloat(e.target.value), audioCtx.currentTime + 0.05);
+                    mainDry.gain.linearRampToValueAtTime(1.0 - parseFloat(e.target.value), audioCtx.currentTime + 0.05);
+                });
+
+
+                // Setup Pad
+                padGain = audioCtx.createGain();
+                padGain.gain.value = parseFloat(padVolumeSlider.value);
+                padGain.connect(mainGain);
+                padOscillator = audioCtx.createOscillator();
+                padOscillator.type = 'sine';
+                padOscillator.frequency.value = noteToFreq(currentScale[0], baseOctave - 1);
+                padOscillator.connect(padGain);
+                padOscillator.start();
+                
+                padVolumeSlider.addEventListener('input', e => {
+                   padGain.gain.linearRampToValueAtTime(parseFloat(e.target.value), audioCtx.currentTime + 0.05);
+                });
+            }
+            
+            function noteToFreq(note, octave) {
+                return 440 * Math.pow(2, ((octave - 4) * 12 + note) / 12);
+            }
+
+            function playNote(step, time) {
+                if (!sequence[step]) return;
+
+                const noteIndex = step % currentScale.length;
+                const note = currentScale[noteIndex];
+                const octave = baseOctave + Math.floor(step / currentScale.length);
+                const freq = noteToFreq(note, octave);
+
+                const osc = audioCtx.createOscillator();
+                osc.type = waveformSelect.value;
+                osc.frequency.setValueAtTime(freq, time);
+
+                const env = audioCtx.createGain();
+                env.gain.setValueAtTime(0, time);
+                env.gain.linearRampToValueAtTime(0.8, time + 0.02); // Attack
+                env.gain.linearRampToValueAtTime(0, time + 0.2);   // Decay/Release
+
+                osc.connect(env);
+                env.connect(mainGain);
+                osc.start(time);
+                osc.stop(time + 0.2);
+            }
+
+            // --- SCHEDULER ---
+            function scheduler() {
+                while (nextNoteTime < audioCtx.currentTime + scheduleAheadTime) {
+                    playNote(currentStep, nextNoteTime);
+                    const secondsPerBeat = 60.0 / parseFloat(tempoSlider.value);
+                    nextNoteTime += 0.25 * secondsPerBeat; // 16th notes
+                    currentStep = (currentStep + 1) % numSteps;
+                }
+                schedulerTimerID = window.setTimeout(scheduler, 25.0);
+            }
+            
+            // --- UI & DRAWING ---
+            function handleResize() {
+                const size = Math.min(window.innerWidth, window.innerHeight, 800) * 0.9;
+                const dpr = window.devicePixelRatio || 1;
+                
+                const canvasContainer = document.getElementById('canvas-container');
+                const containerWidth = canvasContainer.clientWidth;
+                const containerHeight = canvasContainer.clientHeight;
+                
+                const canvasSize = Math.min(containerWidth, containerHeight) * 0.8;
+
+                [interactiveCanvas, visualizerCanvas].forEach(canvas => {
+                    canvas.width = canvasSize * dpr;
+                    canvas.height = canvasSize * dpr;
+                    canvas.style.width = `${canvasSize}px`;
+                    canvas.style.height = `${canvasSize}px`;
+                });
+                
+                iCtx.scale(dpr, dpr);
+                vCtx.scale(dpr, dpr);
+
+                orbRadius = canvasSize * 0.35;
+                nodeRadius = canvasSize * 0.03;
+                
+                nodes = [];
+                for(let i = 0; i < numSteps; i++) {
+                    const angle = (i / numSteps) * 2 * Math.PI - Math.PI / 2;
+                    nodes.push({
+                        x: canvasSize / 2 + orbRadius * Math.cos(angle),
+                        y: canvasSize / 2 + orbRadius * Math.sin(angle)
+                    });
+                }
+            }
+
+            function drawVisualizer() {
+                const bufferLength = analyser.frequencyBinCount;
+                const dataArray = new Uint8Array(bufferLength);
+                analyser.getByteTimeDomainData(dataArray);
+
+                vCtx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
+                vCtx.lineWidth = 2;
+                vCtx.strokeStyle = 'rgba(77, 77, 255, 0.3)';
+                
+                const { width, height } = visualizerCanvas;
+                const dpr = window.devicePixelRatio || 1;
+                const scaledWidth = width / dpr;
+                const scaledHeight = height / dpr;
+                
+                vCtx.beginPath();
+                const sliceWidth = scaledWidth * 1.0 / bufferLength;
+                let x = 0;
+
+                for(let i = 0; i < bufferLength; i++) {
+                    const v = dataArray[i] / 128.0;
+                    const y = v * scaledHeight / 2;
+            
+                    if(i === 0) {
+                        vCtx.moveTo(x, y);
+                    } else {
+                        vCtx.lineTo(x, y);
+                    }
+                    x += sliceWidth;
+                }
+                
+                vCtx.lineTo(scaledWidth, scaledHeight / 2);
+                vCtx.stroke();
+            }
+
+            function drawOrb() {
+                const { width, height } = interactiveCanvas;
+                const dpr = window.devicePixelRatio || 1;
+                const scaledWidth = width / dpr;
+                
+                iCtx.clearRect(0, 0, width, height);
+                const centerX = scaledWidth / 2;
+                const centerY = scaledWidth / 2;
+                
+                const playingStep = (currentStep - 1 + numSteps) % numSteps;
+
+                // Draw connections
+                iCtx.strokeStyle = 'rgba(224, 224, 255, 0.1)';
+                iCtx.lineWidth = 1;
+                for (let i = 0; i < numSteps; i++) {
+                    if (sequence[i]) {
+                        for (let j = i + 1; j < numSteps; j++) {
+                            if (sequence[j]) {
+                                iCtx.beginPath();
+                                iCtx.moveTo(nodes[i].x, nodes[i].y);
+                                iCtx.lineTo(nodes[j].x, nodes[j].y);
+                                iCtx.stroke();
+                            }
+                        }
+                    }
+                }
+
+                // Draw nodes
+                nodes.forEach((node, i) => {
+                    iCtx.beginPath();
+                    iCtx.arc(node.x, node.y, nodeRadius, 0, 2 * Math.PI);
+
+                    if (i === playingStep) {
+                        iCtx.fillStyle = '#ffffff';
+                        iCtx.shadowColor = '#ffffff';
+                        iCtx.shadowBlur = 20;
+                    } else if (sequence[i]) {
+                        iCtx.fillStyle = '#4d4dff';
+                        iCtx.shadowColor = 'rgba(77, 77, 255, 0.7)';
+                        iCtx.shadowBlur = 10;
+                    } else {
+                        iCtx.fillStyle = 'rgba(224, 224, 255, 0.2)';
+                        iCtx.shadowColor = 'transparent';
+                        iCtx.shadowBlur = 0;
+                    }
+                    iCtx.fill();
+                });
+                iCtx.shadowBlur = 0; // Reset shadow
+            }
+
+            function animationLoop() {
+                if (isPlaying) {
+                    drawVisualizer();
+                    drawOrb();
+                }
+                requestAnimationFrame(animationLoop);
+            }
+            
+            function getTouchedNode(x, y) {
+                const rect = interactiveCanvas.getBoundingClientRect();
+                const scaleX = interactiveCanvas.width / (rect.width * (window.devicePixelRatio || 1));
+                const scaleY = interactiveCanvas.height / (rect.height * (window.devicePixelRatio || 1));
+
+                const canvasX = (x - rect.left) * scaleX;
+                const canvasY = (y - rect.top) * scaleY;
+                
+                for(let i=0; i<nodes.length; i++) {
+                    const node = nodes[i];
+                    const distance = Math.sqrt(Math.pow(canvasX - node.x, 2) + Math.pow(canvasY - node.y, 2));
+                    if(distance < nodeRadius) {
+                        return i;
+                    }
+                }
+                return -1;
+            }
+
+            function handleInteraction(e, isEnd = false) {
+                e.preventDefault();
+                if (isEnd) {
+                    isDragging = false;
+                    lastToggledNode = -1;
+                    return;
+                }
+                
+                isDragging = true;
+                const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+                const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+
+                const touchedNode = getTouchedNode(clientX, clientY);
+
+                if (touchedNode !== -1 && touchedNode !== lastToggledNode) {
+                    sequence[touchedNode] = !sequence[touchedNode];
+                    lastToggledNode = touchedNode;
+                }
+            }
+
+            function handleInteractionStart(e) {
+                e.preventDefault();
+                isDragging = true;
+                const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+                const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+                const touchedNode = getTouchedNode(clientX, clientY);
+                if (touchedNode !== -1) {
+                    sequence[touchedNode] = !sequence[touchedNode];
+                    lastToggledNode = touchedNode;
+                }
+            }
+            
+            function handleInteractionMove(e) {
+                if (!isDragging) return;
+                handleInteraction(e);
+            }
+
+            function handleInteractionEnd(e) {
+                handleInteraction(e, true);
+            }
+            
+            // --- EVENT LISTENERS ---
+            startScreen.addEventListener('click', () => {
+                startScreen.style.opacity = '0';
+                setTimeout(() => startScreen.style.display = 'none', 500);
+                appContainer.classList.add('loaded');
+                
+                setupAudio();
+                isPlaying = true;
+                nextNoteTime = audioCtx.currentTime;
+                scheduler();
+                requestAnimationFrame(animationLoop);
+            });
+            
+            scaleSelect.addEventListener('change', (e) => {
+                currentScale = scales[e.target.value];
+                 if(padOscillator) {
+                    padOscillator.frequency.linearRampToValueAtTime(noteToFreq(currentScale[0], baseOctave - 1), audioCtx.currentTime + 0.1);
+                 }
+            });
+
+            interactiveCanvas.addEventListener('mousedown', handleInteractionStart);
+            interactiveCanvas.addEventListener('mousemove', handleInteractionMove);
+            document.addEventListener('mouseup', handleInteractionEnd);
+            interactiveCanvas.addEventListener('touchstart', handleInteractionStart, { passive: false });
+            interactiveCanvas.addEventListener('touchmove', handleInteractionMove, { passive: false });
+            document.addEventListener('touchend', handleInteractionEnd);
+            
+            window.addEventListener('resize', handleResize);
+            
+            handleResize();
+        });
+    </script>
+</body>
+</html>
